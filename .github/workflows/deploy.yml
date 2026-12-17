@@ -24,14 +24,24 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up SSH
+        env:
+          KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/deploy_key
+          if [ -z "$KEY" ]; then echo "::error::Secret HOSTINGER_SSH_KEY is empty or missing"; exit 1; fi
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts
+          if ! ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null 2> /tmp/keyerr; then
+            echo "::error::HOSTINGER_SSH_KEY is not a valid private key: $(cat /tmp/keyerr)"; exit 1
+          fi
+          echo "::notice::Deploy key $(ssh-keygen -lf ~/.ssh/deploy_key | cut -d' ' -f2)"
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if ! ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes -o ConnectTimeout=20 "$SSH_USER@$SSH_HOST" true 2> /tmp/ssherr; then
+            echo "::error::SSH login to Hostinger failed: $(tail -3 /tmp/ssherr | tr '\n' ' ')"; exit 1
+          fi
 
       - name: Upload code
         run: |
@@ -56,9 +66,9 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -73,11 +83,21 @@ jobs:
           npm run build
 
       - name: Set up SSH
+        env:
+          KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/deploy_key
+          if [ -z "$KEY" ]; then echo "::error::Secret HOSTINGER_SSH_KEY is empty or missing"; exit 1; fi
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts
+          if ! ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null 2> /tmp/keyerr; then
+            echo "::error::HOSTINGER_SSH_KEY is not a valid private key: $(cat /tmp/keyerr)"; exit 1
+          fi
+          echo "::notice::Deploy key $(ssh-keygen -lf ~/.ssh/deploy_key | cut -d' ' -f2)"
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if ! ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes -o ConnectTimeout=20 "$SSH_USER@$SSH_HOST" true 2> /tmp/ssherr; then
+            echo "::error::SSH login to Hostinger failed: $(tail -3 /tmp/ssherr | tr '\n' ' ')"; exit 1
+          fi
 
       - name: Upload build
         run: |
