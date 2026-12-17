@@ -3,7 +3,7 @@ import { Modal } from '../../shared/components/Modal';
 import { Input } from '../../shared/components/Input';
 import { Button } from '../../shared/components/Button';
 import { uploadPanoramaApi } from '../../shared/api/panoramas';
-import { UploadCloud, X } from 'lucide-react';
+import { UploadCloud, X, Compass } from 'lucide-react';
 
 interface UploadPanoramaModalProps {
   isOpen: boolean;
@@ -19,7 +19,6 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
   onUploaded,
 }) => {
   const [title, setTitle] = useState('');
-  const [viewerType, setViewerType] = useState<'flat' | '360'>('flat');
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -29,7 +28,7 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
     if (!selectedFile) return;
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(selectedFile.type)) {
-      setError('Поддерживаются только форматы JPEG, PNG, WebP');
+      setError('Поддерживаются форматы JPEG, PNG, WebP');
       return;
     }
 
@@ -52,7 +51,7 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Укажите название помещения');
+      setError('Укажите название панорамы');
       return;
     }
     if (!file) {
@@ -66,7 +65,7 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
 
       const formData = new FormData();
       formData.append('title', title.trim());
-      formData.append('viewer_type', viewerType);
+      formData.append('viewer_type', 'flat');
       formData.append('image', file);
 
       await uploadPanoramaApi(objectId, formData);
@@ -83,7 +82,7 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Добавить 360°-панораму">
+    <Modal isOpen={isOpen} onClose={onClose} title="Добавить панораму в румтур">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
           <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
@@ -92,57 +91,25 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
         )}
 
         <Input
-          label="Название помещения"
+          label="Название точки тура"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Например: Гостиная, Спальня, Прихожая"
+          placeholder="Например: Гостиная, Спальня, Вид на террасу"
           required
         />
 
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1.5">
-            Тип отображения
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setViewerType('flat')}
-              className={`p-3 rounded-xl border text-left transition-all ${
-                viewerType === 'flat'
-                  ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 text-indigo-950 font-semibold'
-                  : 'border-slate-200 text-slate-600 hover:border-slate-300'
-              }`}
-            >
-              <div className="text-xs font-bold mb-0.5">Фиксированная</div>
-              <div className="text-[11px] text-slate-500 font-normal">
-                Без искажений, исходное фото
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewerType('360')}
-              className={`p-3 rounded-xl border text-left transition-all ${
-                viewerType === '360'
-                  ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 text-indigo-950 font-semibold'
-                  : 'border-slate-200 text-slate-600 hover:border-slate-300'
-              }`}
-            >
-              <div className="text-xs font-bold mb-0.5">360° Сфера</div>
-              <div className="text-[11px] text-slate-500 font-normal">
-                Equirectangular 2:1 панорама
-              </div>
-            </button>
-          </div>
+        <div className="p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl text-xs text-indigo-900 flex items-center gap-2.5">
+          <Compass className="w-4 h-4 text-indigo-600 shrink-0" />
+          <span>Широкие панорамные фото: зритель листает их влево-вправо и приближает.</span>
         </div>
 
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">
-            Панорамное изображение (360° Equirectangular)
+            Панорамное изображение
           </label>
 
           {previewUrl ? (
-            <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 aspect-[2/1] group">
+            <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 aspect-[3/1] group">
               <img
                 src={previewUrl}
                 alt="Предпросмотр"
@@ -158,19 +125,16 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
               >
                 <X className="w-4 h-4" />
               </button>
-              <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded bg-black/60 text-white text-xs">
-                {file?.name} ({(file!.size / 1024 / 1024).toFixed(1)} МБ)
-              </div>
             </div>
           ) : (
-            <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 rounded-xl hover:border-indigo-500 hover:bg-indigo-50/20 cursor-pointer transition-colors text-center">
+            <label className="border-2 border-dashed border-slate-300 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer hover:border-indigo-500 hover:bg-slate-50 transition-colors">
               <UploadCloud className="w-10 h-10 text-slate-400 mb-2" />
-              <p className="text-sm font-medium text-slate-700">
-                Нажмите для выбора или перетащите файл
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Поддерживается 360° формат 2:1 (JPG, PNG, WebP) до 50 МБ
-              </p>
+              <span className="text-sm font-medium text-slate-700 mb-1">
+                Нажмите для выбора панорамы
+              </span>
+              <span className="text-xs text-slate-400 text-center">
+                Панорамное фото (JPEG, PNG, WebP) до 50 МБ
+              </span>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -181,12 +145,12 @@ export const UploadPanoramaModal: React.FC<UploadPanoramaModalProps> = ({
           )}
         </div>
 
-        <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
-          <Button type="button" variant="ghost" onClick={onClose}>
+        <div className="pt-2 flex justify-end gap-3 border-t border-slate-100">
+          <Button variant="ghost" type="button" onClick={onClose} disabled={isLoading}>
             Отмена
           </Button>
-          <Button type="submit" variant="primary" isLoading={isLoading} disabled={!file}>
-            Загрузить
+          <Button variant="primary" type="submit" isLoading={isLoading}>
+            Загрузить в тур
           </Button>
         </div>
       </form>

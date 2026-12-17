@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, API_BASE_URL } from './client';
 import { ApiResponse, PaginatedResponse, PanoramaObject, PublishResult } from '../types';
 
 export interface GetObjectsParams {
@@ -69,6 +69,6 @@ export async function regenerateTokenApi(id: number): Promise<PublishResult> {
 }
 
 export function getQrDownloadUrl(id: number, token: string): string {
-  return `/api/admin/objects/${id}/qr?token=${encodeURIComponent(token)}`;
+  return `${API_BASE_URL}/api/admin/objects/${id}/qr?token=${encodeURIComponent(token)}`;
 }
 

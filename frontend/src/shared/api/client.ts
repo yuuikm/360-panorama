@@ -1,3 +1,9 @@
+/**
+ * Base URL of the backend API, e.g. https://api.example.com.
+ * Empty means the same origin (local dev proxy / docker nginx).
+ */
+export const API_BASE_URL = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/+$/, '');
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -29,7 +35,7 @@ export async function apiClient<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers,
   });

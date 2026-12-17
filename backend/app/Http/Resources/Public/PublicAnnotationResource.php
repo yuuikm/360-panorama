@@ -21,6 +21,7 @@ class PublicAnnotationResource extends JsonResource
             'position' => $this->position,
             'content' => $this->content,
             'style' => $this->style ?? (object) [],
+            'video_url' => $this->video_url,
             'sort_order' => $this->sort_order,
         ];
     }

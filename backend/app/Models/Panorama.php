@@ -73,7 +73,7 @@ class Panorama extends Model
      */
     public function getImageUrlAttribute(): string
     {
-        return '/storage/' . ltrim($this->image_path, '/');
+        return Storage::disk('public')->url(ltrim($this->image_path, '/'));
     }
 }
 

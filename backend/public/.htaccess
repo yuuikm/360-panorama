@@ -23,3 +23,10 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# Panorama images and videos are loaded cross-origin by the frontend (WebGL textures, <video>)
+<IfModule mod_headers.c>
+    SetEnvIf Request_URI "^/storage/" PANORAMA_STORAGE
+    Header always set Access-Control-Allow-Origin "*" env=PANORAMA_STORAGE
+    Header always set Access-Control-Allow-Methods "GET, HEAD, OPTIONS" env=PANORAMA_STORAGE
+</IfModule>

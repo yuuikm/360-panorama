@@ -27,7 +27,7 @@ class StorePanoramaRequest extends FormRequest
             ],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'status' => ['nullable', 'string', 'in:draft,ready'],
-            'viewer_type' => ['nullable', 'string', 'in:flat,360'],
+            'viewer_type' => ['nullable', 'string', 'in:360,flat'],
         ];
     }
 }

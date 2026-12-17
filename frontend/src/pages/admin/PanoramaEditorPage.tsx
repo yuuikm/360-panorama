@@ -1,18 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { getObjectApi } from '../../shared/api/objects';
-import { getPanoramaApi, updatePanoramaApi } from '../../shared/api/panoramas';
+import { getPanoramaApi } from '../../shared/api/panoramas';
 import {
   createAnnotationApi,
   updateAnnotationApi,
   deleteAnnotationApi,
 } from '../../shared/api/annotations';
 import { Panorama, PanoramaObject, Annotation } from '../../shared/types';
-import { FlatPanoramaViewer } from '../../features/panoramas/FlatPanoramaViewer';
-import { PanoramaViewer } from '../../features/panoramas/PannellumViewer';
+import { PanoramaViewer } from '../../features/panoramas/PanoramaViewer';
 import { AnnotationSidebar } from '../../features/annotations/AnnotationSidebar';
 import { getTemplate } from '../../features/annotations/annotationTemplates';
-import { ArrowLeft, Eye, EyeOff, Loader2, Compass, Image as ImageIcon } from 'lucide-react';
+import { VideoModal } from '../../features/annotations/VideoModal';
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  Compass,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 
 export const PanoramaEditorPage: React.FC = () => {
   const { id, panoramaId } = useParams<{ id: string; panoramaId: string }>();
@@ -25,9 +33,24 @@ export const PanoramaEditorPage: React.FC = () => {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selectedAnnotation, setSelectedAnnotation] = useState<Annotation | null>(null);
   const [activeTemplateKey, setActiveTemplateKey] = useState<string | null>(null);
+  const [isRepositioning, setIsRepositioning] = useState(false);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [videoAnnotation, setVideoAnnotation] = useState<Annotation | null>(null);
+  const closeVideo = useCallback(() => setVideoAnnotation(null), []);
+
+  // Cancel tool/repositioning on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveTemplateKey(null);
+        setIsRepositioning(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Load object and current panorama
   useEffect(() => {
@@ -50,36 +73,31 @@ export const PanoramaEditorPage: React.FC = () => {
     };
 
     loadData();
-  }, [objectId, currentPanoramaId]);
+  }, [objectId, currentPanoramaId, navigate]);
 
-  // Toggle Viewer Type (360 vs Flat)
-  const handleToggleViewerType = async () => {
-    if (!panorama) return;
-    const newType = panorama.viewer_type === '360' ? 'flat' : '360';
-    setPanorama((prev) => (prev ? { ...prev, viewer_type: newType } : null));
-
-    try {
-      await updatePanoramaApi(currentPanoramaId, { viewer_type: newType });
-    } catch (err) {
-      console.error('Failed to save viewer type:', err);
+  // Place new annotation by clicking on the panorama
+  const handleCoordsClick = async (x: number, y: number) => {
+    // 1. If currently repositioning an existing annotation
+    if (isRepositioning && selectedAnnotation) {
+      await handleUpdateAnnotation({ position: { x, y } });
+      setIsRepositioning(false);
+      return;
     }
-  };
 
-  // Place new annotation
-  const handleCoordsClick = async (x: number, y: number, x2?: number, y2?: number) => {
     if (!activeTemplateKey || isPreviewMode) return;
 
     const template = getTemplate(activeTemplateKey);
 
-    const position: Record<string, number> = {
-      x: Number(x.toFixed(2)),
-      y: Number(y.toFixed(2)),
-    };
+    const position = { x, y };
 
-    // If measurement, assign second point (either from 2nd click or fallback offset)
-    if (template.type === 'measurement') {
-      position.x2 = x2 !== undefined ? Number(x2.toFixed(2)) : Number(Math.min(100, x + 15).toFixed(2));
-      position.y2 = y2 !== undefined ? Number(y2.toFixed(2)) : Number(y.toFixed(2));
+    // If template is nav, pick the first other panorama as a smart default target
+    const defaultContent = { ...template.defaultContent };
+    if (template.type === 'nav' && object?.panoramas) {
+      const other = object.panoramas.find((p) => p.id !== currentPanoramaId);
+      if (other) {
+        defaultContent.target_panorama_id = other.id;
+        defaultContent.title = `В ${other.title}`;
+      }
     }
 
     try {
@@ -88,7 +106,7 @@ export const PanoramaEditorPage: React.FC = () => {
         type: template.type,
         template_key: template.key,
         position,
-        content: template.defaultContent,
+        content: defaultContent,
         style: template.defaultStyle,
       });
 
@@ -103,6 +121,40 @@ export const PanoramaEditorPage: React.FC = () => {
     }
   };
 
+  // Batch rapid edits (typing, nudge clicks) into one PATCH per annotation
+  const SAVE_DELAY_MS = 500;
+  const pendingSaves = useRef(new Map<number, { fields: Partial<Annotation>; timer: number }>());
+
+  const flushSave = useCallback(async (annotationId: number) => {
+    const pending = pendingSaves.current.get(annotationId);
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    pendingSaves.current.delete(annotationId);
+    try {
+      setIsSaving(true);
+      await updateAnnotationApi(annotationId, pending.fields);
+    } catch (err: any) {
+      console.error('Update failed:', err);
+    } finally {
+      setIsSaving(false);
+    }
+  }, []);
+
+  const scheduleSave = (annotationId: number, fields: Partial<Annotation>) => {
+    const existing = pendingSaves.current.get(annotationId);
+    if (existing) window.clearTimeout(existing.timer);
+    const timer = window.setTimeout(() => flushSave(annotationId), SAVE_DELAY_MS);
+    pendingSaves.current.set(annotationId, { fields: { ...existing?.fields, ...fields }, timer });
+  };
+
+  // Send unsaved edits when leaving the editor or switching panoramas
+  useEffect(() => {
+    const pending = pendingSaves.current;
+    return () => {
+      Array.from(pending.keys()).forEach((id) => flushSave(id));
+    };
+  }, [currentPanoramaId, flushSave]);
+
   // Update annotation properties
   const handleUpdateAnnotation = async (updatedFields: Partial<Annotation>) => {
     if (!selectedAnnotation) return;
@@ -113,55 +165,24 @@ export const PanoramaEditorPage: React.FC = () => {
       prev.map((a) => (a.id === selectedAnnotation.id ? updatedAnnotation : a))
     );
 
-    try {
-      setIsSaving(true);
-      await updateAnnotationApi(selectedAnnotation.id, updatedFields);
-    } catch (err: any) {
-      console.error('Update failed:', err);
-    } finally {
-      setIsSaving(false);
-    }
+    scheduleSave(selectedAnnotation.id, updatedFields);
   };
 
-  // Dragging measurement endpoints or moving position
-  const handleUpdatePosition = async (
-    annotationId: number,
-    newPos: { x: number; y: number; x2?: number; y2?: number },
-    isFinal: boolean = false
-  ) => {
-    let mergedPos = newPos;
-
-    // 60fps local state update with safe merge
-    setAnnotations((prev) =>
-      prev.map((a) => {
-        if (a.id === annotationId) {
-          mergedPos = { ...a.position, ...newPos };
-          return { ...a, position: mergedPos };
-        }
-        return a;
-      })
-    );
-
-    if (selectedAnnotation?.id === annotationId) {
-      setSelectedAnnotation((prev) =>
-        prev ? { ...prev, position: { ...prev.position, ...newPos } } : null
-      );
-    }
-
-    // Persist to server only when user releases mouse
-    if (isFinal) {
-      try {
-        await updateAnnotationApi(annotationId, { position: mergedPos });
-      } catch (err) {
-        console.error('Failed to save position:', err);
-      }
-    }
+  // Replace annotation with fresh server data (e.g. after video upload/removal)
+  const handleAnnotationReplaced = (updated: Annotation) => {
+    setAnnotations((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+    setSelectedAnnotation((prev) => (prev?.id === updated.id ? updated : prev));
   };
 
   // Delete annotation
   const handleDeleteAnnotation = async (annotationId: number) => {
     try {
       setIsSaving(true);
+      const pending = pendingSaves.current.get(annotationId);
+      if (pending) {
+        window.clearTimeout(pending.timer);
+        pendingSaves.current.delete(annotationId);
+      }
       await deleteAnnotationApi(annotationId);
       setAnnotations((prev) => prev.filter((a) => a.id !== annotationId));
       if (selectedAnnotation?.id === annotationId) {
@@ -182,66 +203,75 @@ export const PanoramaEditorPage: React.FC = () => {
     );
   }
 
-  const is360Mode = panorama.viewer_type === '360';
+  const tourPanoramas = object.panoramas || [];
+  const currentTourIndex = tourPanoramas.findIndex((p) => p.id === currentPanoramaId);
+  const otherPanoramas = tourPanoramas.filter((p) => p.id !== currentPanoramaId);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-white">
       {/* Top Bar */}
       <header className="h-14 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between z-30 shrink-0">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <Link
             to={`/admin/objects/${objectId}`}
             className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors bg-slate-800/80 px-2.5 py-1.5 rounded-lg border border-slate-700"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Назад</span>
+            <span className="hidden sm:inline">К объекту</span>
           </Link>
 
           <div className="h-4 w-px bg-slate-700 hidden sm:block" />
 
-          {/* Room Selector */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400 hidden sm:inline">Помещение:</span>
+          {/* Tour Step Switcher */}
+          <div className="flex items-center gap-1 bg-slate-800/90 rounded-lg p-0.5 border border-slate-700">
+            <button
+              disabled={currentTourIndex <= 0}
+              onClick={() => {
+                if (currentTourIndex > 0) {
+                  navigate(`/admin/objects/${objectId}/panoramas/${tourPanoramas[currentTourIndex - 1].id}`);
+                }
+              }}
+              className="p-1 rounded text-slate-300 hover:text-white disabled:opacity-20 transition-opacity"
+              title="Предыдущая панорама тура"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
             <select
               value={currentPanoramaId}
               onChange={(e) =>
                 navigate(`/admin/objects/${objectId}/panoramas/${e.target.value}`)
               }
-              className="bg-slate-800 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none focus:border-indigo-500"
+              className="bg-transparent text-white text-xs font-bold px-2 py-1 focus:outline-none cursor-pointer"
             >
-              {object.panoramas?.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
+              {tourPanoramas.map((p, idx) => (
+                <option key={p.id} value={p.id} className="bg-slate-900 text-white">
+                  {idx + 1}. {p.title}
                 </option>
               ))}
             </select>
+
+            <button
+              disabled={currentTourIndex >= tourPanoramas.length - 1}
+              onClick={() => {
+                if (currentTourIndex < tourPanoramas.length - 1) {
+                  navigate(`/admin/objects/${objectId}/panoramas/${tourPanoramas[currentTourIndex + 1].id}`);
+                }
+              }}
+              className="p-1 rounded text-slate-300 hover:text-white disabled:opacity-20 transition-opacity"
+              title="Следующая панорама тура"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
 
-          <div className="h-4 w-px bg-slate-700 hidden md:block" />
-
-          {/* Mode Switcher (360 Sphere vs Flat / Fixed Panorama) */}
-          <button
-            type="button"
-            onClick={handleToggleViewerType}
-            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all shadow-sm bg-slate-800/90 hover:bg-slate-700 border-slate-600 text-slate-200"
-            title="Нажмите для переключения режима отображения на сайте"
-          >
-            {is360Mode ? (
-              <>
-                <Compass className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Режим: <strong>360° Сфера</strong></span>
-              </>
-            ) : (
-              <>
-                <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Режим: <strong>Фиксированная</strong></span>
-              </>
-            )}
-            <span className="text-[10px] text-slate-400 font-normal underline ml-1">изменить</span>
-          </button>
+          <div className="hidden lg:flex items-center gap-1.5 text-xs font-medium text-indigo-400 bg-indigo-950/60 px-2.5 py-1 rounded-md border border-indigo-900/60">
+            <Compass className="w-3.5 h-3.5" />
+            <span>Румтур</span>
+          </div>
         </div>
 
-        {/* Right Actions: High-Contrast "Предпросмотр" Button */}
+        {/* Right Actions: Preview Mode Button */}
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -266,42 +296,54 @@ export const PanoramaEditorPage: React.FC = () => {
             ) : (
               <>
                 <Eye className="w-4 h-4 text-slate-900" />
-                <span>Предпросмотр</span>
+                <span>Предпросмотр тура</span>
               </>
             )}
           </button>
         </div>
       </header>
 
+      {/* Active Mode Notification Banner */}
+      {!isPreviewMode && (isRepositioning || activeTemplateKey) && (
+        <div className="bg-indigo-600 text-white px-4 py-2 text-xs font-semibold flex items-center justify-between shadow-lg z-40 animate-pulse">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+            <span>
+              {isRepositioning
+                ? 'Кликните на панораму в новом месте, чтобы переместить выбранный элемент сюда'
+                : 'Кликните на панораму, чтобы разместить выбранный элемент'}
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              setActiveTemplateKey(null);
+              setIsRepositioning(false);
+            }}
+            className="px-2.5 py-1 bg-white/20 hover:bg-white/30 rounded text-xs font-bold transition-colors ml-4"
+          >
+            Отмена (Esc)
+          </button>
+        </div>
+      )}
+
       {/* Main Workspace (Viewer + Sidebar) */}
       <div className="flex-1 flex relative overflow-hidden">
-        {/* Dynamic Viewport (Flat or 360) */}
+        {/* Panorama Viewport */}
         <div className="flex-1 h-full relative">
-          {is360Mode ? (
-            <PanoramaViewer
-              imageUrl={panorama.image_url}
-              annotations={annotations}
-              isEditMode={!isPreviewMode && !!activeTemplateKey}
-              onCoordsClick={(pitch, yaw) => handleCoordsClick(yaw, pitch)}
-              onAnnotationSelect={(ann) => {
-                if (!isPreviewMode) setSelectedAnnotation(ann);
-              }}
-              selectedAnnotationId={selectedAnnotation?.id}
-            />
-          ) : (
-            <FlatPanoramaViewer
-              imageUrl={panorama.image_url}
-              annotations={annotations}
-              isEditMode={!isPreviewMode}
-              activeTemplateKey={activeTemplateKey}
-              onCoordsClick={handleCoordsClick}
-              onAnnotationSelect={(ann) => {
-                if (!isPreviewMode) setSelectedAnnotation(ann);
-              }}
-              onUpdateAnnotationPosition={handleUpdatePosition}
-              selectedAnnotationId={selectedAnnotation?.id}
-            />
-          )}
+          <PanoramaViewer
+            imageUrl={panorama.image_url}
+            width={panorama.width}
+            height={panorama.height}
+            annotations={annotations}
+            isEditMode={!isPreviewMode && (!!activeTemplateKey || isRepositioning)}
+            onCoordsClick={handleCoordsClick}
+            onAnnotationSelect={!isPreviewMode ? (ann) => setSelectedAnnotation(ann) : undefined}
+            onNavigate={(targetId) => {
+              navigate(`/admin/objects/${objectId}/panoramas/${targetId}`);
+            }}
+            onOpenVideo={setVideoAnnotation}
+            selectedAnnotationId={selectedAnnotation?.id}
+          />
         </div>
 
         {/* Properties / Annotation Sidebar (Hidden in Preview Mode) */}
@@ -311,12 +353,30 @@ export const PanoramaEditorPage: React.FC = () => {
             selectedAnnotation={selectedAnnotation}
             onSelectAnnotation={setSelectedAnnotation}
             activeTemplateKey={activeTemplateKey}
-            onSelectTemplate={setActiveTemplateKey}
+            onSelectTemplate={(key) => {
+              setActiveTemplateKey(key);
+              setIsRepositioning(false);
+            }}
             onUpdateAnnotation={handleUpdateAnnotation}
             onDeleteAnnotation={handleDeleteAnnotation}
             isSaving={isSaving}
+            otherPanoramas={otherPanoramas}
+            onNavigateToPanorama={(targetId) => {
+              navigate(`/admin/objects/${objectId}/panoramas/${targetId}`);
+            }}
+            isRepositioning={isRepositioning}
+            onStartReposition={() => setIsRepositioning(true)}
+            onAnnotationReplaced={handleAnnotationReplaced}
+            onPreviewVideo={setVideoAnnotation}
           />
         )}
+
+        <VideoModal
+          isOpen={!!videoAnnotation}
+          onClose={closeVideo}
+          videoUrl={videoAnnotation?.video_url}
+          title={videoAnnotation?.content?.title}
+        />
       </div>
     </div>
   );

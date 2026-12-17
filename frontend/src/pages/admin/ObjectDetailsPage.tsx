@@ -10,7 +10,6 @@ import {
 import {
   deletePanoramaApi,
   reorderPanoramasApi,
-  updatePanoramaApi,
 } from '../../shared/api/panoramas';
 import { Panorama, PanoramaObject } from '../../shared/types';
 import { Button } from '../../shared/components/Button';
@@ -195,20 +194,6 @@ export const ObjectDetailsPage: React.FC = () => {
     }
   };
 
-  const handleToggleViewerType = async (panorama: Panorama) => {
-    const nextType: 'flat' | '360' = panorama.viewer_type === '360' ? 'flat' : '360';
-    try {
-      setPanoramas((prev) =>
-        prev.map((p) => (p.id === panorama.id ? { ...p, viewer_type: nextType } : p))
-      );
-      await updatePanoramaApi(panorama.id, { viewer_type: nextType });
-    } catch (err: any) {
-      alert(err?.message || 'Ошибка смены режима');
-      setPanoramas((prev) =>
-        prev.map((p) => (p.id === panorama.id ? { ...p, viewer_type: panorama.viewer_type } : p))
-      );
-    }
-  };
 
   if (isLoading || !object) {
     return (
@@ -303,10 +288,10 @@ export const ObjectDetailsPage: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Панорамы помещений ({panoramas.length})
+              Маршрут румтура ({panoramas.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Управляйте комнатами, порядком отображения и настраивайте интерактивные аннотации
+              Последовательность точек румтура. Перемещайте стрелками порядок обхода
             </p>
           </div>
           <Button
@@ -314,16 +299,16 @@ export const ObjectDetailsPage: React.FC = () => {
             onClick={() => setIsUploadOpen(true)}
             leftIcon={<Plus className="w-4 h-4" />}
           >
-            Добавить панораму
+            Добавить точку тура
           </Button>
         </div>
 
         {panoramas.length === 0 ? (
           <Card className="p-12 text-center border-dashed">
             <ImageIcon className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-semibold text-slate-800">В этом объекте пока нет панорам</h3>
+            <h3 className="text-base font-semibold text-slate-800">В этом объекте пока нет точек тура</h3>
             <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
-              Загрузите 360° фотографии комнат, чтобы разместить на них выноски, размеры и маркеры.
+              Загрузите панорамы, чтобы настроить последовательный румтур и расставить маркеры и порталы перехода.
             </p>
             <Button
               variant="primary"
@@ -332,7 +317,7 @@ export const ObjectDetailsPage: React.FC = () => {
               onClick={() => setIsUploadOpen(true)}
               leftIcon={<Plus className="w-4 h-4" />}
             >
-              Загрузить первую панораму
+              Загрузить первую точку
             </Button>
           </Card>
         ) : (
@@ -376,28 +361,10 @@ export const ObjectDetailsPage: React.FC = () => {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <h3 className="font-semibold text-slate-900 text-base">{panorama.title}</h3>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleViewerType(panorama)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium text-[11px] border transition-all ${
-                          panorama.viewer_type === '360'
-                            ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                            : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                        }`}
-                        title="Нажмите, чтобы переключить режим: 360° Сфера или Фиксированная"
-                      >
-                        {panorama.viewer_type === '360' ? (
-                          <>
-                            <Compass className="w-3 h-3 text-indigo-500" />
-                            <span>360° Сфера</span>
-                          </>
-                        ) : (
-                          <>
-                            <ImageIcon className="w-3 h-3 text-emerald-500" />
-                            <span>Фиксированная</span>
-                          </>
-                        )}
-                      </button>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] bg-indigo-50 border border-indigo-200 text-indigo-700">
+                        <Compass className="w-3 h-3 text-indigo-500" />
+                        <span>Шаг {index + 1} тура</span>
+                      </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                       <span>Аннотаций: <strong>{panorama.annotations_count || (panorama.annotations?.length ?? 0)}</strong></span>
@@ -417,7 +384,7 @@ export const ObjectDetailsPage: React.FC = () => {
                       size="sm"
                       leftIcon={<Sparkles className="w-4 h-4" />}
                     >
-                      Редактор аннотаций
+                      Настроить стрелки и метки
                     </Button>
                   </Link>
 

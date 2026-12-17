@@ -85,6 +85,10 @@ class PanoramaObjectController extends Controller
             if ($panorama->image_path && Storage::disk('public')->exists($panorama->image_path)) {
                 Storage::disk('public')->delete($panorama->image_path);
             }
+
+            // Annotations are removed by DB cascade, so clean up their video files explicitly
+            $panorama->annotations()->whereNotNull('video_path')->get()
+                ->each(fn ($annotation) => $annotation->deleteVideoFile());
         }
 
         $object->delete();

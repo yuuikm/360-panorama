@@ -49,6 +49,22 @@ class DemoTourSeeder extends Seeder
                 'height' => 1024,
                 'sort_order' => 0,
                 'status' => 'ready',
+                'viewer_type' => '360',
+            ]
+        );
+
+        // Room 2: Balcony
+        $p2 = $object->panoramas()->updateOrCreate(
+            ['title' => 'Терраса и балкон'],
+            [
+                'image_path' => $room2Path,
+                'image_mime_type' => 'image/jpeg',
+                'image_size' => Storage::disk('public')->size($room2Path) ?: 150000,
+                'width' => 2048,
+                'height' => 1024,
+                'sort_order' => 1,
+                'status' => 'ready',
+                'viewer_type' => '360',
             ]
         );
 
@@ -83,31 +99,17 @@ class DemoTourSeeder extends Seeder
                 'sort_order' => 2,
             ],
             [
-                'type' => 'marker',
-                'template_key' => 'marker',
-                'position' => ['yaw' => 120.0, 'pitch' => -2.0],
+                'type' => 'nav',
+                'template_key' => 'nav',
+                'position' => ['yaw' => 110.0, 'pitch' => -5.0],
                 'content' => [
                     'title' => 'Выход на террасу',
-                    'text' => 'Сдвижные стеклянные двери Schüco.',
+                    'target_panorama_id' => $p2->id,
                 ],
-                'style' => ['backgroundColor' => '#d97706', 'color' => '#ffffff'],
+                'style' => ['backgroundColor' => '#4f46e5', 'color' => '#ffffff'],
                 'sort_order' => 3,
             ],
         ]);
-
-        // Room 2: Balcony
-        $p2 = $object->panoramas()->updateOrCreate(
-            ['title' => 'Терраса и балкон'],
-            [
-                'image_path' => $room2Path,
-                'image_mime_type' => 'image/jpeg',
-                'image_size' => Storage::disk('public')->size($room2Path) ?: 150000,
-                'width' => 2048,
-                'height' => 1024,
-                'sort_order' => 1,
-                'status' => 'ready',
-            ]
-        );
 
         $p2->annotations()->delete();
         $p2->annotations()->createMany([
@@ -129,6 +131,17 @@ class DemoTourSeeder extends Seeder
                 ],
                 'style' => ['backgroundColor' => '#4f46e5', 'color' => '#ffffff'],
                 'sort_order' => 1,
+            ],
+            [
+                'type' => 'nav',
+                'template_key' => 'nav',
+                'position' => ['yaw' => -130.0, 'pitch' => -5.0],
+                'content' => [
+                    'title' => 'Вернуться в гостиную',
+                    'target_panorama_id' => $p1->id,
+                ],
+                'style' => ['backgroundColor' => '#4f46e5', 'color' => '#ffffff'],
+                'sort_order' => 2,
             ],
         ]);
     }

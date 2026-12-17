@@ -56,7 +56,7 @@ class PanoramaController extends Controller
             'height' => $height,
             'sort_order' => (int) $sortOrder,
             'status' => $request->input('status', 'ready'),
-            'viewer_type' => $request->input('viewer_type', 'flat'),
+            'viewer_type' => $request->input('viewer_type', '360'),
         ]);
 
         return (new PanoramaResource($panorama))
@@ -111,6 +111,10 @@ class PanoramaController extends Controller
         if ($panorama->image_path && Storage::disk('public')->exists($panorama->image_path)) {
             Storage::disk('public')->delete($panorama->image_path);
         }
+
+        // Annotations are removed by DB cascade, so clean up their video files explicitly
+        $panorama->annotations()->whereNotNull('video_path')->get()
+            ->each(fn ($annotation) => $annotation->deleteVideoFile());
 
         $panorama->delete();
 

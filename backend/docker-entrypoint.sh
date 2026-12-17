@@ -6,6 +6,12 @@ if [ ! -f /var/www/backend/.env ]; then
     cp /var/www/backend/.env.example /var/www/backend/.env
 fi
 
+# Ensure vendor directory exists
+if [ ! -f /var/www/backend/vendor/autoload.php ]; then
+    echo "Installing Composer dependencies..."
+    composer install --no-interaction --prefer-dist --optimize-autoloader
+fi
+
 # Ensure directories exist
 mkdir -p /var/www/backend/storage/framework/sessions \
          /var/www/backend/storage/framework/views \
@@ -48,6 +54,10 @@ done
 echo "Running migrations and seeders..."
 php artisan migrate --force
 php artisan db:seed --force
+
+# Ensure correct permissions after migrations and seeding
+chown -R www-data:www-data /var/www/backend/storage /var/www/backend/bootstrap/cache
+chmod -R 775 /var/www/backend/storage /var/www/backend/bootstrap/cache
 
 echo "Backend initialization complete. Executing command..."
 exec "$@"

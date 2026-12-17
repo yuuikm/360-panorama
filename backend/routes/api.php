@@ -60,5 +60,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/annotations/{annotation}', [AnnotationController::class, 'show']);
         Route::patch('/annotations/{annotation}', [AnnotationController::class, 'update']);
         Route::delete('/annotations/{annotation}', [AnnotationController::class, 'destroy']);
+        Route::post('/annotations/{annotation}/video', [AnnotationController::class, 'uploadVideo']);
+        Route::delete('/annotations/{annotation}/video', [AnnotationController::class, 'destroyVideo']);
     });
 });

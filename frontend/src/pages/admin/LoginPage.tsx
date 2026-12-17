@@ -43,7 +43,7 @@ export const LoginPage: React.FC = () => {
           Вход в панель управления
         </h2>
         <p className="mt-2 text-sm text-slate-500">
-          Управление 360°-панорамами и объектами
+          Управление панорамами и объектами
         </p>
       </div>
 

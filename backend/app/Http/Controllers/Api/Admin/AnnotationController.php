@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReorderAnnotationsRequest;
 use App\Http\Requests\Admin\StoreAnnotationRequest;
 use App\Http\Requests\Admin\UpdateAnnotationRequest;
+use App\Http\Requests\Admin\UploadAnnotationVideoRequest;
 use App\Http\Resources\Admin\AnnotationResource;
 use App\Models\Annotation;
 use App\Models\Panorama;
@@ -83,6 +84,52 @@ class AnnotationController extends Controller
     }
 
     /**
+     * Upload (or replace) the MP4 video attached to a video annotation.
+     */
+    public function uploadVideo(UploadAnnotationVideoRequest $request, Annotation $annotation): AnnotationResource|JsonResponse
+    {
+        if ($annotation->type !== 'video') {
+            return response()->json([
+                'message' => 'Видео можно прикрепить только к видео-аннотации',
+            ], 422);
+        }
+
+        $file = $request->file('video');
+        $filePath = $file->storeAs(
+            "annotation-videos/{$annotation->panorama_id}",
+            $file->hashName(),
+            'public'
+        );
+
+        // Remove the previous video only after the new one was stored successfully
+        $annotation->deleteVideoFile();
+
+        $annotation->update([
+            'video_path' => $filePath,
+            'video_mime_type' => 'video/mp4',
+            'video_size' => $file->getSize(),
+        ]);
+
+        return new AnnotationResource($annotation);
+    }
+
+    /**
+     * Remove the video attached to an annotation.
+     */
+    public function destroyVideo(Annotation $annotation): AnnotationResource
+    {
+        $annotation->deleteVideoFile();
+
+        $annotation->update([
+            'video_path' => null,
+            'video_mime_type' => null,
+            'video_size' => null,
+        ]);
+
+        return new AnnotationResource($annotation);
+    }
+
+    /**
      * Reorder annotations for a panorama.
      */
     public function reorder(ReorderAnnotationsRequest $request, Panorama $panorama): JsonResponse
@@ -102,4 +149,3 @@ class AnnotationController extends Controller
         ]);
     }
 }
-

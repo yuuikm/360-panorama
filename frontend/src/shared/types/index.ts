@@ -31,14 +31,14 @@ export interface Panorama {
   height: number | null;
   sort_order: number;
   status: 'draft' | 'ready';
-  viewer_type?: 'flat' | '360';
+  viewer_type?: '360' | 'flat';
   annotations_count?: number;
   annotations?: Annotation[];
   created_at?: string;
   updated_at?: string;
 }
 
-export type AnnotationType = 'label' | 'measurement' | 'callout' | 'marker';
+export type AnnotationType = 'label' | 'measurement' | 'callout' | 'marker' | 'nav' | 'video';
 
 export interface AnnotationPosition {
   x?: number;
@@ -47,6 +47,8 @@ export interface AnnotationPosition {
   y2?: number;
   yaw?: number;
   pitch?: number;
+  yaw2?: number;
+  pitch2?: number;
 }
 
 export interface AnnotationContent {
@@ -55,6 +57,7 @@ export interface AnnotationContent {
   value?: string;
   unit?: string;
   icon?: string;
+  target_panorama_id?: number;
   [key: string]: any;
 }
 
@@ -73,6 +76,9 @@ export interface Annotation {
   position: AnnotationPosition;
   content: AnnotationContent;
   style?: AnnotationStyle;
+  video_url?: string | null;
+  video_mime_type?: string | null;
+  video_size?: number | null;
   sort_order: number;
   created_at?: string;
   updated_at?: string;
@@ -85,6 +91,7 @@ export interface PublicAnnotation {
   position: AnnotationPosition;
   content: AnnotationContent;
   style?: AnnotationStyle;
+  video_url?: string | null;
   sort_order: number;
 }
 
@@ -95,7 +102,7 @@ export interface PublicPanorama {
   width: number | null;
   height: number | null;
   sort_order: number;
-  viewer_type?: 'flat' | '360';
+  viewer_type?: '360' | 'flat';
   annotations: PublicAnnotation[];
 }
 

@@ -1,0 +1,86 @@
+name: Deploy to Hostinger
+
+# Every push or merge to main deploys the frontend and the backend.
+# Needs one repository secret: HOSTINGER_SSH_KEY (private key allowed on the Hostinger account).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hostinger
+  cancel-in-progress: false
+
+env:
+  SSH_HOST: 193.203.184.191
+  SSH_PORT: 65002
+  SSH_USER: u227174954
+  API_URL: https://api.luxuryroyalhouse.ae
+  API_DIR: domains/api.luxuryroyalhouse.ae/laravel
+  FRONT_DIR: domains/panorama.luxuryroyalhouse.ae/public_html
+  PHP: /opt/alt/php84/usr/bin/php
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload code
+        run: |
+          rsync -az --delete \
+            --exclude '.env' --exclude 'vendor/' --exclude 'node_modules/' \
+            --exclude 'storage/' --exclude 'public/storage' --exclude 'bootstrap/cache/*.php' \
+            --exclude 'tests/' --exclude 'Dockerfile' --exclude 'docker-entrypoint.sh' \
+            -e "ssh -i ~/.ssh/deploy_key -p $SSH_PORT" \
+            backend/ "$SSH_USER@$SSH_HOST:$API_DIR/"
+
+      - name: Install dependencies and migrate
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" bash -se <<SCRIPT
+          set -e
+          cd ~/$API_DIR
+          $PHP /usr/local/bin/composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+          $PHP artisan migrate --force
+          $PHP artisan optimize:clear
+          $PHP artisan optimize
+          SCRIPT
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ env.API_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload build
+        run: |
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/deploy_key -p $SSH_PORT" \
+            frontend/dist/ "$SSH_USER@$SSH_HOST:$FRONT_DIR/"
